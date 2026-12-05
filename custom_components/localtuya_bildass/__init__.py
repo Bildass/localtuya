@@ -27,6 +27,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.storage import Store
 
 from .cloud_api import TuyaCloudApi
 from .common import TuyaDevice, async_config_entry_by_device_id
@@ -35,6 +36,7 @@ from .const import (
     ATTR_UPDATED_AT,
     CONF_NO_CLOUD,
     CONF_PRODUCT_KEY,
+    CONF_QR_SESSION,
     CONF_USER_ID,
     DATA_CLOUD,
     DATA_DISCOVERY,
@@ -300,12 +302,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     client_id = entry.data.get(CONF_CLIENT_ID, "")
     secret = entry.data.get(CONF_CLIENT_SECRET, "")
     user_id = entry.data.get(CONF_USER_ID, "")
-    tuya_api = TuyaCloudApi(hass, region, client_id, secret, user_id)
+
+    # QR login session (#44): the flow saves it in entry data; tokens refreshed later
+    # by the sharing SDK go to a separate store, because updating the entry would
+    # reload the whole integration every time the token is refreshed.
+    qr_session = entry.data.get(CONF_QR_SESSION)
+    qr_store = Store(hass, 1, f"{DOMAIN}.qr_token.{entry.entry_id}")
+    if qr_session:
+        stored = await qr_store.async_load()
+        if stored and stored.get("t", 0) > qr_session.get("t", 0):
+            qr_session = {**qr_session, **stored}
+
+    def _save_qr_token(session):
+        qr_store.async_delay_save(
+            lambda: {
+                key: session.get(key)
+                for key in ("t", "expire_time", "uid", "access_token", "refresh_token")
+            },
+            5,
+        )
+
+    tuya_api = TuyaCloudApi(
+        hass, region, client_id, secret, user_id,
+        qr_session=qr_session, on_qr_token_update=_save_qr_token,
+    )
 
     if no_cloud:
         _LOGGER.info("Cloud API account not configured.")
         # wait 1 second to make sure possible migration has finished
         await asyncio.sleep(1)
+    elif tuya_api.uses_qr_auth:
+        res = await tuya_api.async_get_devices_list()
+        if res != "ok":
+            _LOGGER.error("QR login: loading devices failed: %s", res)
+        else:
+            _LOGGER.info("QR login succeeded (%d devices).", len(tuya_api.device_list))
     else:
         res = await tuya_api.async_get_access_token()
         if res != "ok":

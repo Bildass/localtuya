@@ -18,6 +18,7 @@ from .const import (
     CONF_NO_CLOUD,
     CONF_USER_CODE,
     CONF_QR_SCHEMA,
+    CONF_QR_SESSION,
     TUYA_HA_CLIENT_ID,
     TUYA_QR_SCHEMAS,
     DATA_CLOUD,
@@ -60,6 +61,7 @@ class CloudOperationsMixin:
                 new_data.update(user_input)
                 for i in [CONF_CLIENT_ID, CONF_CLIENT_SECRET, "user_id"]:
                     new_data[i] = ""
+                new_data.pop(CONF_QR_SESSION, None)
                 self.hass.config_entries.async_update_entry(
                     self._get_config_entry(),
                     data=new_data,
@@ -73,6 +75,8 @@ class CloudOperationsMixin:
             if not res:
                 new_data = self._get_config_entry().data.copy()
                 new_data.update(user_input)
+                # Developer credentials replace an earlier QR login
+                new_data.pop(CONF_QR_SESSION, None)
                 cloud_devs = cloud_api.device_list
                 for dev_id, dev in new_data[CONF_DEVICES].items():
                     if "model" not in dev and dev_id in cloud_devs:
@@ -255,6 +259,12 @@ class CloudOperationsMixin:
 
                     new_data = self._get_config_entry().data.copy()
                     new_data[CONF_NO_CLOUD] = False
+                    # Persist the QR session; without it the reload triggered by this
+                    # update loses the login and falls back to the empty Client ID (#44).
+                    new_data[CONF_QR_SESSION] = {
+                        **self._qr_login_data,
+                        CONF_USER_CODE: self._qr_user_code,
+                    }
                     new_data[ATTR_UPDATED_AT] = str(int(time.time() * 1000))
                     self.hass.config_entries.async_update_entry(
                         self._get_config_entry(),

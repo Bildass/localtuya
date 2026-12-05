@@ -3,7 +3,7 @@
 DOMAIN = "localtuya_bildass"
 
 # BildaSystem branding
-VERSION = "7.12.1"
+VERSION = "7.12.2"
 BILDASYSTEM_URL = "https://bildassystem.cz"
 BILDASYSTEM_NAME = "LocalTuya 2.0"
 
@@ -21,6 +21,9 @@ TUYA_QR_SCHEMAS = {
 CONF_QR_AUTH = "qr_auth"
 CONF_USER_CODE = "user_code"
 CONF_QR_SCHEMA = "qr_schema"
+# Persisted QR login session (sharing SDK tokens, terminal_id, endpoint, user_code).
+# Used instead of Client ID / Secret when those are empty (#44).
+CONF_QR_SESSION = "qr_session"
 
 # Data storage keys
 DATA_DISCOVERY = "discovery"

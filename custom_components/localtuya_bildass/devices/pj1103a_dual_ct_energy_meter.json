@@ -1,0 +1,28 @@
+{
+  "product_key": "wifech3utowiyknu",
+  "name": "PJ1103-A Wi-Fi Dual CT Energy Meter",
+  "manufacturer": "Tuya",
+  "model": "PJ1103-A",
+  "protocol_version": "3.5",
+  "category": "sensor",
+  "entities": [
+    {"platform": "sensor", "id": 101, "friendly_name": "Channel A Power", "device_class": "power", "state_class": "measurement", "unit_of_measurement": "W", "scaling": 0.1},
+    {"platform": "sensor", "id": 102, "friendly_name": "Channel A Direction", "device_class": "enum", "enum_options": "FORWARD;REVERSE", "enum_options_friendly": "Forward;Reverse"},
+    {"platform": "sensor", "id": 104, "friendly_name": "Channel B Direction", "device_class": "enum", "enum_options": "FORWARD;REVERSE", "enum_options_friendly": "Forward;Reverse"},
+    {"platform": "sensor", "id": 105, "friendly_name": "Channel B Power", "device_class": "power", "state_class": "measurement", "unit_of_measurement": "W", "scaling": 0.1},
+    {"platform": "sensor", "id": 106, "friendly_name": "Channel A Energy Forward", "device_class": "energy", "state_class": "total_increasing", "unit_of_measurement": "kWh", "scaling": 0.01},
+    {"platform": "sensor", "id": 107, "friendly_name": "Channel A Energy Reverse", "device_class": "energy", "state_class": "total_increasing", "unit_of_measurement": "kWh", "scaling": 0.01},
+    {"platform": "sensor", "id": 108, "friendly_name": "Channel B Energy Forward", "device_class": "energy", "state_class": "total_increasing", "unit_of_measurement": "kWh", "scaling": 0.01},
+    {"platform": "sensor", "id": 109, "friendly_name": "Channel B Energy Reverse", "device_class": "energy", "state_class": "total_increasing", "unit_of_measurement": "kWh", "scaling": 0.01},
+    {"platform": "sensor", "id": 110, "friendly_name": "Channel A Power Factor", "device_class": "power_factor", "state_class": "measurement", "unit_of_measurement": "%"},
+    {"platform": "sensor", "id": 111, "friendly_name": "Frequency", "device_class": "frequency", "state_class": "measurement", "unit_of_measurement": "Hz", "scaling": 0.01},
+    {"platform": "sensor", "id": 112, "friendly_name": "Voltage", "device_class": "voltage", "state_class": "measurement", "unit_of_measurement": "V", "scaling": 0.1},
+    {"platform": "sensor", "id": 113, "friendly_name": "Channel A Current", "device_class": "current", "state_class": "measurement", "unit_of_measurement": "A", "scaling": 0.001},
+    {"platform": "sensor", "id": 114, "friendly_name": "Channel B Current", "device_class": "current", "state_class": "measurement", "unit_of_measurement": "A", "scaling": 0.001},
+    {"platform": "sensor", "id": 115, "friendly_name": "Total Power", "device_class": "power", "state_class": "measurement", "unit_of_measurement": "W", "scaling": 0.1},
+    {"platform": "sensor", "id": 121, "friendly_name": "Channel B Power Factor", "device_class": "power_factor", "state_class": "measurement", "unit_of_measurement": "%"}
+  ],
+  "notes": "Also sold as PJ1103C. Channel power is a magnitude; direction is in DP 102/104 (depends on CT orientation). DP 115 follows the published mapping (TinyTuya WiFiDualMeterDevice), not verified on hardware.",
+  "contributed_by": "GasManGeek (GitHub #45)",
+  "tested": true
+}

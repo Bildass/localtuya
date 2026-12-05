@@ -43,14 +43,32 @@ TUYA_REGION_NAMES = {
 class TuyaCloudApi:
     """Enhanced Tuya Cloud API client with caching and pagination."""
 
-    def __init__(self, hass, region_code: str, client_id: str, secret: str, user_id: str):
-        """Initialize the Tuya Cloud API client."""
+    def __init__(
+        self,
+        hass,
+        region_code: str,
+        client_id: str,
+        secret: str,
+        user_id: str,
+        qr_session: dict | None = None,
+        on_qr_token_update=None,
+    ):
+        """Initialize the Tuya Cloud API client.
+
+        qr_session: login data saved by the QR code flow (#44). Whichever login was
+        set up last wins: the QR flow stores it, the classic cloud setup removes it.
+        on_qr_token_update: called (in the event loop) with the updated session
+        whenever the sharing SDK refreshes its token, so it can be persisted.
+        """
         self._hass = hass
         self._region = region_code.lower()
         self._base_url = TUYA_REGIONS.get(self._region, TUYA_REGIONS["eu"])
         self._client_id = client_id
         self._secret = secret
         self._user_id = user_id
+        self._qr_session = dict(qr_session) if qr_session else None
+        self._on_qr_token_update = on_qr_token_update
+        self._qr_manager = None
 
         # Token caching
         self._access_token: str = ""
@@ -60,6 +78,78 @@ class TuyaCloudApi:
         self.device_list: dict[str, dict] = {}
         self._device_cache_time: int = 0
         self._specification_cache: dict[str, dict] = {}
+
+    # ------------------------------------------------------------------
+    # QR code login (tuya-device-sharing-sdk)
+    # ------------------------------------------------------------------
+
+    @property
+    def uses_qr_auth(self) -> bool:
+        """True when devices come from a QR login instead of a Developer project."""
+        return bool(self._qr_session)
+
+    def _get_qr_manager(self):
+        """Create the sharing SDK manager from the stored QR session (lazy)."""
+        if self._qr_manager is None:
+            from tuya_sharing import Manager, SharingTokenListener  # pylint: disable=import-outside-toplevel
+
+            from .const import TUYA_HA_CLIENT_ID  # pylint: disable=import-outside-toplevel
+
+            api = self
+
+            class _TokenListener(SharingTokenListener):
+                def update_token(self, token_info):
+                    # Called from the executor thread when the SDK refreshes its token.
+                    api._hass.loop.call_soon_threadsafe(api._async_store_qr_token, dict(token_info))
+
+            session = self._qr_session
+            self._qr_manager = Manager(
+                client_id=TUYA_HA_CLIENT_ID,
+                user_code=session["user_code"],
+                terminal_id=session["terminal_id"],
+                end_point=session["endpoint"],
+                token_response=session,
+                listener=_TokenListener(),
+            )
+        return self._qr_manager
+
+    def _async_store_qr_token(self, token_info: dict) -> None:
+        """Keep the refreshed token so the next HA start does not need a new QR scan."""
+        self._qr_session.update(token_info)
+        if self._on_qr_token_update is not None:
+            self._on_qr_token_update(dict(self._qr_session))
+
+    async def _async_get_devices_list_qr(self) -> str:
+        """Load the device list through the QR login session."""
+        try:
+            manager = self._get_qr_manager()
+            await self._hass.async_add_executor_job(manager.update_device_cache)
+        except ImportError:
+            return "QR login needs tuya-device-sharing-sdk"
+        except Exception as ex:  # pylint: disable=broad-except
+            _LOGGER.warning("QR login: loading devices failed: %s", ex)
+            return f"QR login failed: {ex}"
+
+        devices: dict[str, dict] = {}
+        for device_id, device in manager.device_map.items():
+            devices[device_id] = {
+                "id": device_id,
+                "name": getattr(device, "name", ""),
+                # Tuya may return local_key or localKey depending on endpoint
+                "local_key": getattr(device, "local_key", None) or getattr(device, "localKey", ""),
+                "product_id": getattr(device, "product_id", None) or getattr(device, "productId", ""),
+                "product_name": getattr(device, "product_name", ""),
+                "category": getattr(device, "category", ""),
+                "online": getattr(device, "online", False),
+                "ip": getattr(device, "ip", ""),
+                "uuid": getattr(device, "uuid", ""),
+                "sub": getattr(device, "sub", False),
+            }
+
+        self.device_list = devices
+        self._device_cache_time = int(time.time())
+        _LOGGER.info("Loaded %d devices via QR login", len(devices))
+        return "ok"
 
     def _create_signature(
         self,
@@ -153,6 +243,11 @@ class TuyaCloudApi:
 
     async def async_get_access_token(self) -> str:
         """Get access token with caching (refresh 60s before expiry)."""
+        if self.uses_qr_auth:
+            # The QR session only gives access to the device list (sharing API),
+            # not to the Developer Platform endpoints that need this token.
+            return "Not available with QR login (needs Tuya Developer credentials)"
+
         # Check if we have a valid token
         current_time = int(time.time() * 1000)
         if self._access_token and current_time < self._token_expiry - 60000:
@@ -208,6 +303,9 @@ class TuyaCloudApi:
         if not force_refresh and self.device_list and (current_time - self._device_cache_time) < 300:
             _LOGGER.debug("Using cached device list (%d devices)", len(self.device_list))
             return "ok"
+
+        if self.uses_qr_auth:
+            return await self._async_get_devices_list_qr()
 
         # Ensure we have a valid token
         token_result = await self.async_get_access_token()

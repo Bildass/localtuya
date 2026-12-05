@@ -273,8 +273,11 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
         """Return the precision of the target."""
         return self._target_precision
 
+    # HA 2026.11+ reads the native_* properties (the old names stop working in
+    # 2027.11). Older HA versions only know the old names, so both are provided;
+    # when a class defines both, HA uses native_* and logs no deprecation warning.
     @property
-    def temperature_unit(self):
+    def native_temperature_unit(self):
         """Return the unit of measurement used by the platform."""
         if (
             self._config.get(CONF_TEMPERATURE_UNIT, DEFAULT_TEMPERATURE_UNIT)
@@ -282,6 +285,11 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
         ):
             return UnitOfTemperature.FAHRENHEIT
         return UnitOfTemperature.CELSIUS
+
+    @property
+    def temperature_unit(self):
+        """Return the unit of measurement (HA < 2026.11)."""
+        return self.native_temperature_unit
 
     @property
     def hvac_mode(self):
@@ -337,13 +345,23 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
         return presets
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         """Return the current temperature."""
         return self._current_temperature
 
     @property
-    def target_temperature(self):
+    def current_temperature(self):
+        """Return the current temperature (HA < 2026.11)."""
+        return self._current_temperature
+
+    @property
+    def native_target_temperature(self):
         """Return the temperature we try to reach."""
+        return self._target_temperature
+
+    @property
+    def target_temperature(self):
+        """Return the temperature we try to reach (HA < 2026.11)."""
         return self._target_temperature
 
     @property
