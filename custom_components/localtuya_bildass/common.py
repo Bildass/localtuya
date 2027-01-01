@@ -203,9 +203,13 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
         """Return True if the device has been disabled in the HA device registry."""
         try:
             dev_reg = dr.async_get(self._hass)
-            device = dev_reg.async_get_device(
-                identifiers={(DOMAIN, f"local_{self._dev_config_entry[CONF_DEVICE_ID]}")}
-            )
+            identifier = (DOMAIN, f"local_{self._dev_config_entry[CONF_DEVICE_ID]}")
+            lookup = getattr(dev_reg, "async_get_device_by_identifier", None)
+            if lookup is not None:
+                device = lookup(identifier, config_entry_id=self._config_entry.entry_id)
+            else:
+                # Older Home Assistant versions only support global identifiers.
+                device = dev_reg.async_get_device(identifiers={identifier})
         except Exception:  # pylint: disable=broad-except
             return False
         return device is not None and device.disabled
